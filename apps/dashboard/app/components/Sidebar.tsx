@@ -29,7 +29,6 @@ const navGroups = [
     items: [
       { name: 'Rate Limits', href: '/rate-limits' },
       { name: 'Members', href: '/members' },
-      { name: 'Billing', href: '/billing' },
     ],
   },
   {

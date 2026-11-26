@@ -5,6 +5,16 @@ import Topbar from '../components/Topbar';
 import { fetchAPI } from '../lib/api';
 import ConnectionError from '../components/ConnectionError';
 
+const isRedirectError = (e: unknown): boolean =>
+  Boolean(
+    e &&
+    typeof e === 'object' &&
+    (('message' in e && (e as { message?: string }).message === 'NEXT_REDIRECT') ||
+      ('digest' in e &&
+        typeof (e as { digest?: unknown }).digest === 'string' &&
+        (e as { digest: string }).digest.startsWith('NEXT_REDIRECT')))
+  );
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
 
@@ -12,6 +22,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   try {
     result = { ...(await fetchAPI('/workspaces')), error: null };
   } catch (error: unknown) {
+    if (isRedirectError(error)) throw error;
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('DashboardLayout fetchAPI error:', message);
     result = { workspaces: null, error: message };

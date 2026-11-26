@@ -77,7 +77,7 @@ export function InviteMemberModal({ open, onClose }: InviteMemberModalProps) {
                 { label: 'Viewer', value: 'Viewer' },
               ]}
             />
-            <div className="hint">Admins can manage billing and workspace settings.</div>
+            <div className="hint">Admins can manage APIs, keys, and workspace settings.</div>
           </div>
           {errorMsg && (
             <div style={{ color: 'var(--red)', marginTop: '10px', fontSize: '13px' }}>

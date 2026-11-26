@@ -11,7 +11,12 @@ export default async function OnboardingPage() {
       redirect('/overview');
     }
   } catch (err: any) {
-    if (err?.message === 'NEXT_REDIRECT') throw err;
+    if (
+      err?.message === 'NEXT_REDIRECT' ||
+      (typeof err?.digest === 'string' && err.digest.startsWith('NEXT_REDIRECT'))
+    ) {
+      throw err;
+    }
     fetchError = err?.message || 'Failed to connect to API';
   }
 

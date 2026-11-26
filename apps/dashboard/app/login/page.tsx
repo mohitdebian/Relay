@@ -37,10 +37,13 @@ function LoginContent() {
       if (error) {
         setError(error.message || `Failed to login with ${provider}`);
         setIsPending(false);
+        return;
       }
       if (data?.url) {
         window.location.href = data.url;
+        return;
       }
+      setIsPending(false);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An error occurred during social login');
       setIsPending(false);

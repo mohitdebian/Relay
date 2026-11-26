@@ -10,12 +10,11 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const token =
     cookieStore.get('__Secure-neon-auth.session_token')?.value ||
     cookieStore.get('neon-auth.session_token')?.value ||
+    cookieStore.get('__Secure-better-auth.session_token')?.value ||
     cookieStore.get('better-auth.session_token')?.value;
 
   if (!token) {
-    console.log('NO TOKEN FOUND. COOKIES PRESENT:', cookieStore.getAll());
     redirect('/login');
-    console.log('FETCHING:', `${API_URL}${endpoint}`);
   }
 
   const activeWorkspaceId = cookieStore.get('relay_active_workspace')?.value;

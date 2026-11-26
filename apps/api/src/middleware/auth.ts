@@ -51,40 +51,37 @@ export async function authMiddleware(
     }
   }
 
-  const handleAuthenticatedUser = async (email: string, subId: string, name: string) => {
+  const handleAuthenticatedUser = async (email: string, subId: string, _name: string) => {
     try {
-      const dbClient = await pool.connect();
-      try {
-        const result = await dbClient.query('SELECT id, email FROM users WHERE email = $1', [
-          email,
-        ]);
-        let user;
+      let result = await pool.query('SELECT id, email FROM users WHERE email = $1', [email]);
+      let user = result.rows[0];
 
-        if (result.rows.length === 0) {
-          await dbClient.query('BEGIN');
-          const userResult = await dbClient.query(
-            'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email',
-            [email, subId]
-          );
-          user = userResult.rows[0];
-
-          await dbClient.query('COMMIT');
+      if (!user) {
+        const insertResult = await pool.query(
+          `INSERT INTO users (email, password_hash)
+           VALUES ($1, $2)
+           ON CONFLICT (email) DO NOTHING
+           RETURNING id, email`,
+          [email, subId]
+        );
+        if (insertResult.rows.length > 0) {
+          user = insertResult.rows[0];
         } else {
+          result = await pool.query('SELECT id, email FROM users WHERE email = $1', [email]);
           user = result.rows[0];
         }
-
-        req.user = { id: user.id, email: user.email };
-        next();
-      } catch (dbError) {
-        await dbClient.query('ROLLBACK');
-        console.error('JIT user creation error:', dbError);
-        res.status(500).json({ error: 'Internal server error' });
-      } finally {
-        dbClient.release();
       }
-    } catch (e) {
-      console.error('Database connection error:', e);
-      res.status(500).json({ error: 'Database connection error' });
+
+      if (!user) {
+        res.status(500).json({ error: 'Internal server error' });
+        return;
+      }
+
+      req.user = { id: user.id, email: user.email };
+      next();
+    } catch (dbError) {
+      console.error('JIT user creation error:', dbError);
+      res.status(500).json({ error: 'Internal server error' });
     }
   };
 

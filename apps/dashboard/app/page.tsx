@@ -41,7 +41,6 @@ export default async function LandingPage() {
             <span className="logo">RELAY_</span>
             <div className="nav-links">
               <a href="#features">Product</a>
-              <a href="#pricing">Pricing</a>
               <Link href="/docs">Docs</Link>
               <a href="#">Changelog</a>
             </div>
@@ -76,7 +75,7 @@ export default async function LandingPage() {
                   View docs
                 </Link>
               </div>
-              <div className="hero-meta">No credit card required · free up to 100K requests/mo</div>
+              <div className="hero-meta">Open-source · self-hostable with Docker Compose</div>
             </div>
           </div>
 
@@ -316,100 +315,6 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* ============ PRICING ============ */}
-      <section className="block" id="pricing">
-        <div className="wrap">
-          <div className="block-head">
-            <div className="kicker">PRICING</div>
-            <h2>Start free. Pay for usage as you grow.</h2>
-          </div>
-          <div className="pricing-grid">
-            <div className="panel plan">
-              <div className="plan-name-row">
-                <div className="plan-name">Free</div>
-              </div>
-              <div className="plan-price">
-                $0<span> /mo</span>
-              </div>
-              <div className="plan-desc">For side projects and evaluating Relay.</div>
-              <ul>
-                <li>
-                  <span className="m">✓</span>100K requests / month
-                </li>
-                <li>
-                  <span className="m">✓</span>1 environment
-                </li>
-                <li>
-                  <span className="m">✓</span>7-day log retention
-                </li>
-                <li>
-                  <span className="m">✓</span>Community support
-                </li>
-              </ul>
-              <Link className="btn btn-secondary" href="/login">
-                Get started
-              </Link>
-            </div>
-            <div className="panel plan highlight">
-              <div className="plan-name-row">
-                <div className="plan-name">Team</div>
-                <span className="tag">Most teams</span>
-              </div>
-              <div className="plan-price">
-                $49<span> /mo</span>
-              </div>
-              <div className="plan-desc">For teams running production traffic.</div>
-              <ul>
-                <li>
-                  <span className="m">✓</span>5M requests / month
-                </li>
-                <li>
-                  <span className="m">✓</span>Unlimited environments
-                </li>
-                <li>
-                  <span className="m">✓</span>90-day log retention
-                </li>
-                <li>
-                  <span className="m">✓</span>Custom domains
-                </li>
-                <li>
-                  <span className="m">✓</span>Email + Slack support
-                </li>
-              </ul>
-              <Link className="btn btn-primary" href="/login">
-                Get started
-              </Link>
-            </div>
-            <div className="panel plan">
-              <div className="plan-name-row">
-                <div className="plan-name">Enterprise</div>
-              </div>
-              <div className="plan-price mono" style={{ fontSize: '18px' }}>
-                Custom
-              </div>
-              <div className="plan-desc">For platforms with compliance and scale needs.</div>
-              <ul>
-                <li>
-                  <span className="m">✓</span>Unlimited requests
-                </li>
-                <li>
-                  <span className="m">✓</span>SSO &amp; audit logs
-                </li>
-                <li>
-                  <span className="m">✓</span>1-year log retention
-                </li>
-                <li>
-                  <span className="m">✓</span>Dedicated support
-                </li>
-              </ul>
-              <a className="btn btn-secondary" href="#">
-                Talk to sales
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* ============ CLOSING CTA ============ */}
       <section className="closing">
         <div className="wrap">
@@ -446,7 +351,6 @@ export default async function LandingPage() {
               <a href="#">Overview</a>
               <a href="#">API Keys</a>
               <a href="#">Analytics</a>
-              <a href="#">Pricing</a>
             </div>
             <div className="footer-col">
               <div className="footer-col-label">DEVELOPERS</div>

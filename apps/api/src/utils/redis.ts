@@ -11,6 +11,10 @@ if (redisUrl.includes('upstash.io')) {
   }
 }
 
+const isServerless = Boolean(process.env.VERCEL);
+
 export const redis = new Redis(redisUrl, {
-  maxRetriesPerRequest: null,
+  maxRetriesPerRequest: isServerless ? 2 : null,
+  connectTimeout: 5000,
+  lazyConnect: isServerless,
 });

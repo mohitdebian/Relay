@@ -1,13 +1,14 @@
 import { pool } from '../db';
 import { dispatchWebhook } from '../jobs/webhookWorker';
 import { logger } from './logger';
+
 export async function logAuditAction(
   workspaceId: number,
   actorId: number,
   action: string,
   resourceType: string,
   resourceId: number | null = null,
-  metadata: any = {}
+  metadata: unknown = {}
 ): Promise<void> {
   try {
     await pool.query(
@@ -16,35 +17,40 @@ export async function logAuditAction(
       [workspaceId, actorId, action, resourceType, resourceId, metadata]
     );
 
-    // After logging the action, dispatch webhooks asynchronously
-    // We don't await this so it doesn't block the request
-    pool
+    const dispatchWork = pool
       .query(
         `SELECT url, secret, events FROM webhooks WHERE workspace_id = $1 AND status = 'active'`,
         [workspaceId]
       )
-      .then((result) => {
+      .then(async (result) => {
+        const deliveries: Promise<void>[] = [];
         for (const webhook of result.rows) {
-          // webhooks.events is a JSON array of strings
           const events = webhook.events || [];
-          // If the webhook subscribes to this action or all actions ('*')
           if (events.includes(action) || events.includes('*')) {
-            dispatchWebhook(webhook.url, webhook.secret, action, {
-              actorId,
-              resourceType,
-              resourceId,
-              metadata,
-            }).catch((err) => {
-              logger.error({ err }, 'Failed to dispatch webhook to BullMQ');
-            });
+            deliveries.push(
+              dispatchWebhook(webhook.url, webhook.secret || '', action, {
+                actorId,
+                resourceType,
+                resourceId,
+                metadata,
+              }).catch((err) => {
+                logger.error({ err }, 'Failed to dispatch webhook');
+              })
+            );
           }
         }
+        await Promise.allSettled(deliveries);
       })
       .catch((err) => {
         logger.error({ err }, 'Failed to query webhooks for dispatch');
       });
+
+    // Vercel freezes execution once the HTTP response returns, so await dispatch inline there.
+    if (process.env.VERCEL) {
+      await dispatchWork;
+    }
   } catch (error) {
     logger.error({ error }, 'Failed to write audit log');
-    // Don't throw - audit logging should not break the main request flow
+    // Audit logging should not break the main request flow
   }
 }

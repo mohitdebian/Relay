@@ -1,4 +1,5 @@
 import Redis from 'ioredis';
+import { logger } from './logger';
 
 let redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
 
@@ -14,7 +15,18 @@ if (redisUrl.includes('upstash.io')) {
 const isServerless = Boolean(process.env.VERCEL);
 
 export const redis = new Redis(redisUrl, {
-  maxRetriesPerRequest: isServerless ? 2 : null,
-  connectTimeout: 5000,
+  maxRetriesPerRequest: isServerless ? 1 : null,
+  connectTimeout: 2000,
   lazyConnect: isServerless,
+  enableOfflineQueue: !isServerless,
+  ...(isServerless
+    ? {
+        retryStrategy: (times: number) => (times > 1 ? null : 200),
+      }
+    : {}),
+});
+
+// Prevent unhandled 'error' events from crashing serverless functions when Redis is unreachable
+redis.on('error', (err) => {
+  logger.warn({ err: err.message }, 'Redis client error');
 });

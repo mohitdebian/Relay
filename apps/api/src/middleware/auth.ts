@@ -2,21 +2,111 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { pool } from '../db';
 import jwt from 'jsonwebtoken';
-import jwksClient from 'jwks-rsa';
 
 const NEON_AUTH_URL =
   process.env.NEON_AUTH_BASE_URL ||
   'https://ep-falling-cell-axrlzm3b.neonauth.c-4.us-east-2.aws.neon.tech/neondb/auth';
 
-const client = (jwksClient as any)({
-  jwksUri: `${NEON_AUTH_URL}/.well-known/jwks.json`,
-});
+const ALLOWED_JWT_ALGS = new Set(['EdDSA', 'RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512']);
+const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 
-function getKey(header: any, callback: any) {
-  client.getSigningKey(header.kid, function (err: any, key: any) {
-    const signingKey = key?.getPublicKey();
-    callback(err, signingKey);
+interface CachedJwk {
+  keyObject: crypto.KeyObject;
+  alg?: string;
+}
+
+let jwksCache: { keys: Map<string, CachedJwk>; expiresAt: number } | null = null;
+
+async function fetchJwks(): Promise<Map<string, CachedJwk>> {
+  const response = await fetch(`${NEON_AUTH_URL}/.well-known/jwks.json`, {
+    signal: AbortSignal.timeout(5000),
   });
+  if (!response.ok) {
+    throw new Error(`JWKS fetch failed with status ${response.status}`);
+  }
+  const body = (await response.json()) as {
+    keys?: Array<crypto.JsonWebKey & { kid?: string; alg?: string }>;
+  };
+  const keyMap = new Map<string, CachedJwk>();
+  for (const jwk of body.keys || []) {
+    if (jwk.kid) {
+      keyMap.set(jwk.kid, {
+        keyObject: crypto.createPublicKey({ key: jwk, format: 'jwk' }),
+        alg: jwk.alg,
+      });
+    }
+  }
+  jwksCache = { keys: keyMap, expiresAt: Date.now() + JWKS_CACHE_TTL_MS };
+  return keyMap;
+}
+
+async function getSigningKey(kid: string): Promise<CachedJwk | undefined> {
+  if (jwksCache && jwksCache.expiresAt > Date.now()) {
+    const cached = jwksCache.keys.get(kid);
+    if (cached) return cached;
+  }
+  const keys = await fetchJwks();
+  return keys.get(kid);
+}
+
+interface DecodedJwtPayload {
+  id?: string;
+  sub?: string;
+  email?: string;
+  name?: string;
+  exp?: number;
+  nbf?: number;
+}
+
+async function verifyNeonJwt(token: string): Promise<DecodedJwtPayload> {
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts.some((p) => !p)) {
+    throw new Error('Malformed JWT');
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
+    kid?: string;
+    alg?: string;
+  };
+
+  if (!header.kid || !header.alg || !ALLOWED_JWT_ALGS.has(header.alg)) {
+    throw new Error('Unsupported or missing JWT header fields');
+  }
+
+  const keyEntry = await getSigningKey(header.kid);
+  if (!keyEntry) {
+    throw new Error('Unknown signing key');
+  }
+  if (keyEntry.alg && keyEntry.alg !== header.alg) {
+    throw new Error('JWT algorithm mismatch');
+  }
+
+  if (header.alg === 'EdDSA') {
+    const valid = crypto.verify(
+      null,
+      Buffer.from(`${headerB64}.${payloadB64}`),
+      keyEntry.keyObject,
+      Buffer.from(sigB64, 'base64url')
+    );
+    if (!valid) {
+      throw new Error('Invalid EdDSA signature');
+    }
+    const payload = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as DecodedJwtPayload;
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp === 'number' && now >= payload.exp) {
+      throw new Error('Token expired');
+    }
+    if (typeof payload.nbf === 'number' && now < payload.nbf) {
+      throw new Error('Token not active yet');
+    }
+    return payload;
+  }
+
+  return jwt.verify(token, keyEntry.keyObject, {
+    algorithms: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
+  }) as DecodedJwtPayload;
 }
 
 export interface AuthRequest extends Request {
@@ -86,12 +176,8 @@ export async function authMiddleware(
   };
 
   if (token.split('.').length === 3) {
-    const handleDecodedToken = async (err: any, decoded: any) => {
-      if (err) {
-        res.status(401).json({ error: 'Unauthorized: Invalid token' });
-        return;
-      }
-      const payload = decoded as { id?: string; sub?: string; email?: string; name?: string };
+    try {
+      const payload = await verifyNeonJwt(token);
       const email = payload.email;
       const subId = payload.sub || payload.id;
 
@@ -101,14 +187,8 @@ export async function authMiddleware(
       }
 
       await handleAuthenticatedUser(email, subId, payload.name || email.split('@')[0]);
-    };
-
-    const decodedToken = jwt.decode(token, { complete: true }) as any;
-    if (decodedToken && decodedToken.header && decodedToken.header.kid) {
-      jwt.verify(token, getKey, {}, handleDecodedToken);
-    } else {
-      res.status(401).json({ error: 'Unauthorized: Invalid token format' });
-      return;
+    } catch {
+      res.status(401).json({ error: 'Unauthorized: Invalid token' });
     }
   } else {
     // Check cache first

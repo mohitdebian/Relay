@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,22 +10,6 @@ import (
 	"syscall"
 	"time"
 )
-
-type HealthResponse struct {
-	Status string `json:"status"`
-}
-
-func healthHandler(w http.ResponseWriter, r *http.Request) {
-	// Ping the backend API to keep it awake on Render Free Tier
-	backendUrl := os.Getenv("BACKEND_URL")
-	if backendUrl != "" {
-		// We ignore errors here since this is just a keep-alive ping
-		go http.Get(backendUrl + "/health")
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(HealthResponse{Status: "ok"})
-}
 
 func main() {
 	port := os.Getenv("PORT")
@@ -55,7 +38,7 @@ func main() {
 	}
 
 	// Internal health check route
-	http.HandleFunc("/health", healthHandler)
+	http.HandleFunc("/health", newHealthHandler(os.Getenv("BACKEND_URL"), &http.Client{Timeout: 5 * time.Second}))
 
 	// All other routes go to the proxy handler
 	http.HandleFunc("/", proxyHandler)
@@ -82,7 +65,7 @@ func main() {
 		log.Fatalf("Error starting server: %v", err)
 	case <-osSignals:
 		fmt.Println("\nStarting graceful shutdown...")
-		
+
 		// Create context with timeout for shutdown
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -98,7 +81,7 @@ func main() {
 		// Flush remaining logs
 		fmt.Println("Flushing remaining request logs...")
 		ShutdownLogger()
-		
+
 		fmt.Println("Shutdown complete")
 	}
 }

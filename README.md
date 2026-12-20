@@ -58,7 +58,7 @@ graph LR
 
 ### Prerequisites
 - Node.js 20+
-- Go 1.21+
+- Go 1.24+
 - PostgreSQL
 - Redis
 
@@ -95,6 +95,15 @@ graph LR
    # Set DATABASE_URL and REDIS_URL environment variables
    go run .
    ```
+
+### Run gateway tests
+
+From the repository root, run the same command used by the gateway CI job:
+
+```bash
+cd gateway
+go test -race ./...
+```
 
 ## <img src="./docs/headers/tech-stack-light.svg#gh-light-mode-only" alt="Tech Stack" height="24" /><img src="./docs/headers/tech-stack-dark.svg#gh-dark-mode-only" alt="Tech Stack" height="24" />
 

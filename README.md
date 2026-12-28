@@ -70,31 +70,41 @@ graph LR
    cd Relay
    ```
 
-2. **Setup Management API**
+2. **Start the local dependencies**
+
+   If PostgreSQL and Redis are not already running, start just those services with Docker Compose from the repository root:
+   ```bash
+   docker compose up -d postgres redis
+   ```
+   The included Compose file publishes PostgreSQL on port 5432 and Redis on port 6380. Use the port of your own Redis instance if you are not using Compose.
+
+3. **Setup Management API** (in a new terminal at the repository root)
    ```bash
    cd apps/api
    npm install
-   cp .env.example .env
-   # Configure your DATABASE_URL and REDIS_URL in .env
+   cp ../../.env.example .env
+   # Edit .env to match your PostgreSQL and Redis instances before starting.
+   # For the Compose Redis service, use REDIS_URL=redis://localhost:6380.
    npm run dev
    ```
 
-3. **Setup Dashboard**
+4. **Setup Dashboard** (in a new terminal at the repository root)
    ```bash
    cd apps/dashboard
    npm install
-   cp .env.example .env.local
-   # Configure NEXT_PUBLIC_API_URL and auth settings
+   # Create .env.local with NEXT_PUBLIC_API_URL=http://localhost:4000
+   # Add your own auth settings if using authenticated features.
    npm run dev
    ```
 
-4. **Setup Gateway Proxy**
+5. **Setup Gateway Proxy** (in a new terminal at the repository root)
    ```bash
    cd gateway
    go mod download
-   # Set DATABASE_URL and REDIS_URL environment variables
+   # Export DATABASE_URL and REDIS_URL with the same values used by the API.
    go run .
    ```
+   The Go gateway reads these values from the process environment rather than from the API's `.env` file.
 
 ### Run gateway tests
 

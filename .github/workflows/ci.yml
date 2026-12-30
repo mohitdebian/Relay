@@ -44,6 +44,10 @@ jobs:
       working-directory: ./apps/dashboard
       run: npm run lint
 
+    - name: Test Dashboard
+      working-directory: ./apps/dashboard
+      run: npm test
+
     - name: Build Dashboard
       working-directory: ./apps/dashboard
       run: npm run build

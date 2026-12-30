@@ -1,56 +1,86 @@
-import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { NewApiModal, NewApiButton } from '../app/components/modals/NewApiModal';
-import '@testing-library/jest-dom';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { NewApiButton, NewApiModal } from '../app/components/modals/NewApiModal';
+
+const mockCreateApiAction = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: jest.fn() }),
+}));
+
+// Unit-test the UI against a fake server response, without importing server dependencies.
+jest.mock('@/app/actions/api', () => ({
+  createApiAction: (...args: unknown[]) => mockCreateApiAction(...args),
+}));
+
+jest.mock('../app/components/Typewriter', () => ({
+  __esModule: true,
+  default: ({ text }: { text: string }) => text,
+}));
+
+function fillForm() {
+  fireEvent.change(screen.getByTestId('api-name-input'), { target: { value: 'Test API' } });
+  fireEvent.change(screen.getByPlaceholderText('https://api.yourdomain.com'), {
+    target: { value: 'https://example.invalid' },
+  });
+}
 
 describe('NewApiModal', () => {
-  it('opens and closes the modal via the NewApiButton', () => {
-    render(<NewApiButton />);
-
-    // Modal is initially closed (not in document)
-    expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
-
-    // Click to open
-    const button = screen.getByText('+ New API');
-    fireEvent.click(button);
-
-    // Modal should be visible now
-    expect(screen.getByTestId('new-api-form')).toBeInTheDocument();
-
-    // Click Cancel to close
-    const cancelBtn = screen.getByText('Cancel');
-    fireEvent.click(cancelBtn);
-
-    // In our component, we don't physically remove it from the DOM when closing in a strict sense without checking the 'open' prop
-    // But if open=false it returns null
-    expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
+  beforeEach(() => {
+    mockCreateApiAction.mockReset();
   });
 
-  it('progresses from Step 1 (form) to Step 2 (success) upon submission', async () => {
-    render(<NewApiModal open={true} onClose={() => {}} />);
+  it('opens and closes the modal via the NewApiButton', () => {
+    jest.useFakeTimers();
+    try {
+      render(<NewApiButton />);
+      expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
 
-    // Ensure Step 1 is present
-    expect(screen.getByTestId('new-api-form')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '+ New API' }));
+      expect(screen.getByTestId('new-api-form')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      act(() => jest.runOnlyPendingTimers());
+      expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
+      expect(mockCreateApiAction).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows the success step after the server action succeeds', async () => {
+    mockCreateApiAction.mockResolvedValue({
+      success: true,
+      api: { slug: 'test-api' },
+      key: { rawKey: 'fake-test-value', apiKey: { key_prefix: 'fake' } },
+    });
+    render(<NewApiModal open={true} onClose={jest.fn()} />);
     expect(screen.queryByTestId('new-api-success')).not.toBeInTheDocument();
 
-    // Enter API name
-    const input = screen.getByTestId('api-name-input');
-    fireEvent.change(input, { target: { value: 'Test API' } });
+    fillForm();
+    fireEvent.click(screen.getByTestId('create-api-btn'));
 
-    // Submit form
-    const createBtn = screen.getByTestId('create-api-btn');
-    fireEvent.click(createBtn);
-
-    // Wait for the mock network delay (400ms) to finish and step 2 to appear
-    await waitFor(
-      () => {
-        expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
-        expect(screen.getByTestId('new-api-success')).toBeInTheDocument();
-      },
-      { timeout: 1000 }
-    );
-
-    // Verify the API name is shown in success screen
+    expect(await screen.findByTestId('new-api-success')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-api-form')).not.toBeInTheDocument();
     expect(screen.getByText('Test API')).toBeInTheDocument();
+    expect(mockCreateApiAction).toHaveBeenCalledTimes(1);
+    expect(mockCreateApiAction).toHaveBeenCalledWith(
+      'Test API',
+      'production',
+      '',
+      'https://example.invalid'
+    );
+  });
+
+  it('keeps the form open and displays the server error on failure', async () => {
+    mockCreateApiAction.mockResolvedValue({ success: false, error: 'Could not create API' });
+    render(<NewApiModal open={true} onClose={jest.fn()} />);
+    fillForm();
+    fireEvent.click(screen.getByTestId('create-api-btn'));
+
+    expect(await screen.findByText('Could not create API')).toBeInTheDocument();
+    expect(screen.getByTestId('new-api-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-api-success')).not.toBeInTheDocument();
+    expect(screen.getByTestId('create-api-btn')).toBeEnabled();
+    expect(screen.getByTestId('api-name-input')).toHaveValue('Test API');
   });
 });

@@ -118,3 +118,22 @@ func TestHealthCoalescesKeepAliveAndRecoversAfterTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthKeepAliveLimitsResponseDrain(t *testing.T) {
+	body := strings.NewReader(strings.Repeat("x", 8<<10))
+	closed := make(chan struct{})
+	client := &http.Client{Transport: healthTransport(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       trackedHealthBody{Reader: body, closed: closed},
+		}, nil
+	})}
+
+	checkHealthResponse(t, newHealthHandler("http://backend.test", client))
+	waitForHealthSignal(t, closed)
+
+	// The keep-alive should close large responses without draining them in full.
+	if consumed := (8 << 10) - body.Len(); consumed != 4<<10 {
+		t.Fatalf("drained %d bytes, want %d", consumed, 4<<10)
+	}
+}

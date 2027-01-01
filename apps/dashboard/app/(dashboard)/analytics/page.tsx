@@ -1,5 +1,5 @@
 import Typewriter from '@/app/components/Typewriter';
-import { getWorkspaceAnalyticsAction } from '@/app/actions/analytics';
+import { getWorkspaceAnalyticsAction, isAnalyticsRange } from '@/app/actions/analytics';
 import AnalyticsClient from './AnalyticsClient';
 
 const isRedirectError = (e: unknown): boolean => {
@@ -10,8 +10,14 @@ const isRedirectError = (e: unknown): boolean => {
   return false;
 };
 
-export default async function AnalyticsPage() {
-  const { analytics } = await getWorkspaceAnalyticsAction().catch((e: unknown) => {
+export default async function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const range = isAnalyticsRange(params.range) ? params.range : 'all_time';
+  const { analytics } = await getWorkspaceAnalyticsAction(range).catch((e: unknown) => {
     if (isRedirectError(e)) throw e;
     return { analytics: null };
   });
@@ -23,11 +29,11 @@ export default async function AnalyticsPage() {
           <div className="page-title">
             <Typewriter text="ANALYTICS" />
           </div>
-          <div className="page-sub">All time (Workspace Overview)</div>
+          <div className="page-sub">Workspace Overview</div>
         </div>
       </div>
 
-      <AnalyticsClient analytics={analytics} />
+      <AnalyticsClient analytics={analytics} range={range} />
     </>
   );
 }

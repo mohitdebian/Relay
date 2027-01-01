@@ -53,8 +53,27 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
     return;
   }
 
+  // Explicit ranges are shared by the analytics overview and both breakdowns.
+  // Keep the existing overview behavior when no range is supplied.
+  const ranges: Record<string, string | null> = {
+    all_time: null,
+    '24h': '24 hours',
+    '7d': '7 days',
+    '30d': '30 days',
+  };
+  const range = req.query.range;
+  if (
+    range !== undefined &&
+    (typeof range !== 'string' || !Object.prototype.hasOwnProperty.call(ranges, range))
+  ) {
+    res.status(400).json({ error: 'Invalid analytics range' });
+    return;
+  }
+  const interval = range === undefined ? '24 hours' : ranges[range as string];
+  const breakdownInterval = range === undefined ? null : interval;
+
   try {
-    // 1. Fetch Aggregated Metrics across all APIs (Current 24h)
+    // 1. Fetch aggregated metrics for the selected period
     const currentOverviewResult = await pool.query(
       `
       SELECT 
@@ -62,12 +81,12 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
         COALESCE(AVG(latency_ms), 0) as average_latency,
         COUNT(CASE WHEN status_code >= 400 THEN 1 END) as total_errors
       FROM api_request_logs l
-      WHERE l.workspace_id = $1 AND l.created_at >= NOW() - INTERVAL '24 HOURS'
+      WHERE l.workspace_id = $1 AND ($2::interval IS NULL OR l.created_at >= NOW() - $2::interval)
     `,
-      [parsedWorkspaceId]
+      [parsedWorkspaceId, interval]
     );
 
-    // 1.5 Fetch Aggregated Metrics (Previous 24h)
+    // 1.5 Fetch the preceding period (none for all-time queries)
     const previousOverviewResult = await pool.query(
       `
       SELECT 
@@ -76,10 +95,11 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
         COUNT(CASE WHEN status_code >= 400 THEN 1 END) as total_errors
       FROM api_request_logs l
       WHERE l.workspace_id = $1 
-      AND l.created_at >= NOW() - INTERVAL '48 HOURS' 
-      AND l.created_at < NOW() - INTERVAL '24 HOURS'
+      AND $2::interval IS NOT NULL
+      AND l.created_at >= NOW() - (2 * $2::interval)
+      AND l.created_at < NOW() - $2::interval
     `,
-      [parsedWorkspaceId]
+      [parsedWorkspaceId, interval]
     );
 
     // 2. Fetch by Endpoint (mocked via upstream_url for now, or just path if available)
@@ -93,11 +113,12 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
       FROM api_request_logs l
       JOIN apis a ON l.api_id = a.id
       WHERE l.workspace_id = $1
+        AND ($2::interval IS NULL OR l.created_at >= NOW() - $2::interval)
       GROUP BY a.upstream_url
       ORDER BY requests DESC
       LIMIT 10
     `,
-      [workspaceId]
+      [parsedWorkspaceId, breakdownInterval]
     );
 
     // 3. Fetch by API Key
@@ -109,11 +130,12 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
       FROM api_request_logs l
       JOIN api_keys k ON l.api_key_id = k.id
       WHERE l.workspace_id = $1
+        AND ($2::interval IS NULL OR l.created_at >= NOW() - $2::interval)
       GROUP BY k.name
       ORDER BY requests DESC
       LIMIT 10
     `,
-      [workspaceId]
+      [parsedWorkspaceId, breakdownInterval]
     );
 
     const currentReq = parseInt(currentOverviewResult.rows[0].total_requests) || 0;

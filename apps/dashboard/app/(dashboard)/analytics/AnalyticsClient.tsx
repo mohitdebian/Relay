@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import type { AnalyticsRange } from '@/app/actions/analytics';
 import { FilterDropdown } from '@/app/components/FilterDropdown';
 
 interface EndpointData {
@@ -28,13 +30,19 @@ interface AnalyticsData {
   byKey?: KeyData[];
 }
 
-export default function AnalyticsClient({ analytics }: { analytics: AnalyticsData | null }) {
+export default function AnalyticsClient({
+  analytics,
+  range,
+}: {
+  analytics: AnalyticsData | null;
+  range: AnalyticsRange;
+}) {
+  const router = useRouter();
   const [apiFilter, setApiFilter] = useState('all');
   const [keyFilter, setKeyFilter] = useState('all');
   const [endpointFilter, setEndpointFilter] = useState('all');
   const [envFilter, setEnvFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [timeFilter, setTimeFilter] = useState('all_time');
 
   const filteredByEndpoint = useMemo(() => {
     const byEndpoint = analytics?.byEndpoint || [];
@@ -117,8 +125,8 @@ export default function AnalyticsClient({ analytics }: { analytics: AnalyticsDat
         />
         <FilterDropdown
           label="Time"
-          value={timeFilter}
-          onChange={setTimeFilter}
+          value={range}
+          onChange={(value) => router.push(`/analytics?range=${value}`, { scroll: false })}
           options={[
             { label: 'All Time', value: 'all_time' },
             { label: 'Last 24h', value: '24h' },

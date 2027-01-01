@@ -66,4 +66,33 @@ describe('workspace analytics ranges', () => {
     expect(res.status).toBe(400);
     expect(query).toHaveBeenCalledTimes(1);
   });
+
+  it('does not invent comparison deltas for all-time data', async () => {
+    query.mockImplementation((sql: string) => {
+      if (sql.includes('workspace_members')) return Promise.resolve({ rows: [{ id: 1 }] });
+      if (sql.includes('total_requests')) {
+        const previous = sql.includes('AND $2::interval IS NOT NULL');
+        return Promise.resolve({
+          rows: [
+            {
+              total_requests: previous ? '0' : '5',
+              total_errors: previous ? '0' : '1',
+              average_latency: previous ? '0' : '12',
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+    const res = await request(app)
+      .get('/analytics/overview')
+      .query({ workspaceId: 42, range: 'all_time' });
+    expect(res.status).toBe(200);
+    expect(res.body.overview).toMatchObject({
+      totalRequests: 5,
+      totalRequestsDelta: null,
+      successRateDelta: null,
+      averageLatencyDelta: null,
+    });
+  });
 });

@@ -159,9 +159,10 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
         totalRequests: currentReq,
         averageLatencyMs: Math.round(currentLat),
         totalErrors: currentErrors,
-        totalRequestsDelta: Math.round(reqDelta),
-        successRateDelta: Math.round(successDelta),
-        averageLatencyDelta: Math.round(latDelta),
+        // An all-time range has no preceding period to compare against.
+        totalRequestsDelta: range === 'all_time' ? null : Math.round(reqDelta),
+        successRateDelta: range === 'all_time' ? null : Math.round(successDelta),
+        averageLatencyDelta: range === 'all_time' ? null : Math.round(latDelta),
       },
       byEndpoint: byEndpointResult.rows.map((row) => ({
         path: row.path,

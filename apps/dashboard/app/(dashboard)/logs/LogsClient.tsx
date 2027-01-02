@@ -4,51 +4,58 @@ import React, { useState, useMemo } from 'react';
 import { FilterDropdown } from '@/app/components/FilterDropdown';
 import LocalTime from '@/app/components/LocalTime';
 
-export default function LogsClient({ initialLogs }: { initialLogs: any[] }) {
+type RequestLog = {
+  id: number | string;
+  time: string;
+  method: string;
+  path: string;
+  status: number;
+  latency: string;
+  api: string | null;
+};
+
+export default function LogsClient({ initialLogs }: { initialLogs: RequestLog[] }) {
   const [apiFilter, setApiFilter] = useState('all');
   const [methodFilter, setMethodFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const filteredLogs = useMemo(() => {
-    return initialLogs.filter((log) => {
-      // API Filter: path includes api name (dummy logic)
-      if (apiFilter !== 'all' && !log.path.includes(apiFilter)) return false;
+  const apiOptions = useMemo(
+    () => [
+      { label: 'All APIs', value: 'all' },
+      ...Array.from(new Set(initialLogs.flatMap((log) => (log.api ? [log.api] : []))))
+        .sort()
+        .map((api) => ({ label: api, value: `api:${api}` })),
+    ],
+    [initialLogs]
+  );
 
-      // Method Filter
-      if (methodFilter !== 'all' && log.method.toUpperCase() !== methodFilter.toUpperCase())
-        return false;
-
-      // Status Filter
-      if (statusFilter !== 'all') {
-        const isSuccess = log.status >= 200 && log.status < 300;
-        if (statusFilter === 'success' && !isSuccess) return false;
-        if (statusFilter === 'error' && isSuccess) return false;
-      }
-
-      return true;
-    });
-  }, [initialLogs, apiFilter, methodFilter, statusFilter]);
-
-  const apiOptions = [
-    { label: 'All APIs', value: 'all' },
-    { label: 'Workspaces', value: 'workspaces' },
-    { label: 'Auth', value: 'auth' },
-    { label: 'Users', value: 'users' },
-  ];
-
-  const methodOptions = [
-    { label: 'All Methods', value: 'all' },
-    { label: 'GET', value: 'GET' },
-    { label: 'POST', value: 'POST' },
-    { label: 'PUT', value: 'PUT' },
-    { label: 'DELETE', value: 'DELETE' },
-  ];
+  const methodOptions = useMemo(
+    () => [
+      { label: 'All Methods', value: 'all' },
+      ...Array.from(new Set(initialLogs.map((log) => log.method.toUpperCase())))
+        .sort()
+        .map((method) => ({ label: method, value: method })),
+    ],
+    [initialLogs]
+  );
 
   const statusOptions = [
     { label: 'All Statuses', value: 'all' },
     { label: 'Success (2xx)', value: 'success' },
     { label: 'Error (4xx/5xx)', value: 'error' },
   ];
+
+  const filteredLogs = useMemo(
+    () =>
+      initialLogs.filter((log) => {
+        if (apiFilter !== 'all' && `api:${log.api}` !== apiFilter) return false;
+        if (methodFilter !== 'all' && log.method.toUpperCase() !== methodFilter) return false;
+        if (statusFilter === 'success' && (log.status < 200 || log.status >= 300)) return false;
+        if (statusFilter === 'error' && (log.status < 400 || log.status >= 600)) return false;
+        return true;
+      }),
+    [initialLogs, apiFilter, methodFilter, statusFilter]
+  );
 
   return (
     <>
@@ -88,9 +95,9 @@ export default function LogsClient({ initialLogs }: { initialLogs: any[] }) {
           </div>
         )}
 
-        {filteredLogs.map((log, i) => (
+        {filteredLogs.map((log) => (
           <div
-            key={i}
+            key={log.id}
             className="row log-row"
             style={{ gridTemplateColumns: '100px 70px 1.6fr 70px 70px' }}
           >
